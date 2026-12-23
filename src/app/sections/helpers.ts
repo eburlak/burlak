@@ -15,9 +15,9 @@ export const createHelpers = (documentation: string) =>
     demos: [
       createDemo({
         id: 'helpers-examples',
-        title: 'Twelve helpers',
+        title: 'Thirteen helpers',
         description:
-          'Dates, numbers, cookies, addresses, requests and events. Pick a name to see how it is used.',
+          'Dates, numbers, texts, cookies, addresses, requests and events. Pick a name to see how it is used.',
         children: [
           createExamples(helperExamples).element,
           createLink('All options', documentation, icons.arrowUpRight),

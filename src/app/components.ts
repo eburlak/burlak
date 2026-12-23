@@ -102,8 +102,6 @@ export const createCode = (code: string) => {
   return { element, setCode };
 };
 
-const copiedLabelDuration = 1600;
-
 export const createExamples = (initialExamples: TExample[]) => {
   const examples = initialExamples.map((example) => ({ ...example }));
   const state = { index: 0 };
@@ -127,21 +125,21 @@ export const createExamples = (initialExamples: TExample[]) => {
     return tab;
   });
 
+  const copyLabel = createCopyLabel({
+    initial: 'Copy',
+    copied: 'Copied',
+    failed: 'Select manually',
+  });
   const copyButton = createElement<HTMLButtonElement>(
     'button',
     'examples-copy',
-    ['Copy'],
+    [copyLabel.element],
     { type: 'button' }
   );
 
-  copyButton.addEventListener('click', async () => {
-    const copied = await copy(examples[state.index].code);
-
-    copyButton.textContent = copied ? 'Copied' : 'Select manually';
-    setTimeout(() => {
-      copyButton.textContent = 'Copy';
-    }, copiedLabelDuration);
-  });
+  copyButton.addEventListener('click', () =>
+    copyLabel.copyText(examples[state.index].code)
+  );
 
   return {
     element: createElement('div', 'examples', [
@@ -164,16 +162,49 @@ export const createExamples = (initialExamples: TExample[]) => {
   };
 };
 
-export const createScramble = (text: string) => {
-  const animated = createElement('span', '', [text], { 'aria-hidden': 'true' });
+export const createChangeableScramble = (initialText: string) => {
+  const label = createElement('span', 'visually-hidden', [initialText]);
+  const animated = createElement('span', '', [initialText], {
+    'aria-hidden': 'true',
+  });
+  const playScramble = watchScramble(animated, initialText);
 
-  watchScramble(animated, text);
-
-  return createElement('span', '', [
-    createElement('span', 'visually-hidden', [text]),
-    animated,
-  ]);
+  return {
+    element: createElement('span', '', [label, animated]),
+    setText: (text: string) => {
+      label.textContent = text;
+      playScramble(text);
+    },
+  };
 };
+
+type TCopyLabel = {
+  initial: string;
+  copied: string;
+  failed: string;
+};
+
+const copiedLabelDuration = 1600;
+
+export const createCopyLabel = ({ initial, copied, failed }: TCopyLabel) => {
+  const label = createChangeableScramble(initial);
+  const reset = { timeoutId: 0 };
+
+  return {
+    element: label.element,
+    copyText: async (text: string) => {
+      label.setText((await copy(text)) ? copied : failed);
+      clearTimeout(reset.timeoutId);
+      reset.timeoutId = window.setTimeout(
+        () => label.setText(initial),
+        copiedLabelDuration
+      );
+    },
+  };
+};
+
+export const createScramble = (text: string) =>
+  createChangeableScramble(text).element;
 
 type TDemo = {
   id: string;

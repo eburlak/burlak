@@ -1,14 +1,13 @@
 import './styles/index.scss';
 
 import {
-  createButton,
+  createCopyLabel,
   createDisplay,
   createElement,
   createIcon,
   createLink,
   createScramble,
 } from './components';
-import { copy } from './helpers';
 import { createYear } from './hero';
 import * as icons from './icons';
 import { createCalendar } from './sections/calendar';
@@ -17,7 +16,6 @@ import { createHelpers } from './sections/helpers';
 import { getTheme, onThemeChange, switchTheme, TTheme } from './theme';
 
 const installCommand = 'npm install burlak';
-const copiedLabelDuration = 1600;
 const activeTargetTop = 120;
 const scrolledFrom = 16;
 
@@ -82,17 +80,19 @@ const createHeader = () =>
   ]);
 
 const createHero = () => {
-  const install = createButton(installCommand, async (button) => {
-    const copied = await copy(installCommand);
-
-    button.textContent = copied ? 'Copied' : 'Select and copy manually';
-    setTimeout(() => {
-      button.textContent = installCommand;
-    }, copiedLabelDuration);
+  const label = createCopyLabel({
+    initial: installCommand,
+    copied: 'Copied, enjoy',
+    failed: 'Select and copy manually',
   });
+  const install = createElement<HTMLButtonElement>(
+    'button',
+    'install',
+    [label.element],
+    { type: 'button', title: 'Copy the command' }
+  );
 
-  install.className = 'install';
-  install.title = 'Copy the command';
+  install.addEventListener('click', () => label.copyText(installCommand));
 
   return createElement('div', 'hero', [
     createElement('div', 'hero-details', [
@@ -116,22 +116,22 @@ const createHero = () => {
 };
 
 const createFinale = () => {
-  const hint = createElement('span', 'finale-hint', ['Click to copy']);
+  const hint = createCopyLabel({
+    initial: 'Click to copy',
+    copied: 'Copied, enjoy',
+    failed: installCommand,
+  });
   const command = createElement<HTMLButtonElement>(
     'button',
     'finale',
-    [createDisplay('npm i burlak'), hint],
+    [
+      createDisplay('npm i burlak'),
+      createElement('span', 'finale-hint', [hint.element]),
+    ],
     { type: 'button' }
   );
 
-  command.addEventListener('click', async () => {
-    const copied = await copy(installCommand);
-
-    hint.textContent = copied ? 'Copied, enjoy' : installCommand;
-    setTimeout(() => {
-      hint.textContent = 'Click to copy';
-    }, copiedLabelDuration);
-  });
+  command.addEventListener('click', () => hint.copyText(installCommand));
 
   return command;
 };

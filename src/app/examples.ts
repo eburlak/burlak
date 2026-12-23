@@ -271,6 +271,24 @@ Random.range(1, 6); // an integer from 1 to 6
 Random.uid(); // a key for a list item, not for secrets`,
   },
   {
+    label: 'Text',
+    code: `import { Text as BurlakText } from 'burlak';
+
+const title = document.querySelector('h1');
+
+// random symbols turn into the text of the element
+const stop = BurlakText.scramble(title);
+
+stop(); // shows the final text at once
+
+// replaces the text, slower and with other symbols
+BurlakText.scramble(title, {
+  text: 'Welcome',
+  glyphs: '01',
+  characterDelay: 100,
+});`,
+  },
+  {
     label: 'Map',
     code: `import { Map as BurlakMap } from 'burlak';
 

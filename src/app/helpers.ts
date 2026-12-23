@@ -47,51 +47,27 @@ export const whenVisible = (element: Element, callback: () => void) => {
   observer.observe(element);
 };
 
-const glyphs = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<>/\\[]{}#$%&*+=-_';
-const scrambleTiming = { frame: 40, character: 55 };
+export const watchScramble = (element: HTMLElement, initialText: string) => {
+  const scramble = { text: initialText, stop: () => {} };
 
-const getScrambled = (text: string, revealedCount: number) =>
-  [...text]
-    .map((character, index) =>
-      index < revealedCount || character === ' '
-        ? character
-        : glyphs[Burlak.Random.range(0, glyphs.length - 1)]
-    )
-    .join('');
-
-export const watchScramble = (element: HTMLElement, text: string) => {
-  const frame = { id: 0, startedAt: 0, renderedAt: 0 };
-
-  const render = (now: number) => {
-    frame.startedAt = frame.startedAt || now;
-
-    const revealedCount = Math.floor(
-      (now - frame.startedAt) / scrambleTiming.character
-    );
-
-    if (revealedCount >= text.length) {
-      element.textContent = text;
-      return;
-    }
-
-    if (now - frame.renderedAt >= scrambleTiming.frame) {
-      frame.renderedAt = now;
-      element.textContent = getScrambled(text, revealedCount);
-    }
-
-    frame.id = requestAnimationFrame(render);
+  const play = () => {
+    scramble.stop();
+    scramble.stop = Burlak.Text.scramble(element, { text: scramble.text });
   };
 
   new IntersectionObserver(
     (entries) => {
-      cancelAnimationFrame(frame.id);
-      element.textContent = text;
-
-      if (entries[entries.length - 1].isIntersecting && !getReducedMotion()) {
-        Object.assign(frame, { startedAt: 0, renderedAt: 0 });
-        frame.id = requestAnimationFrame(render);
+      if (entries[entries.length - 1].isIntersecting) {
+        play();
+      } else {
+        scramble.stop();
       }
     },
     { rootMargin: '0px 0px -100px 0px' }
   ).observe(element);
+
+  return (text: string) => {
+    scramble.text = text;
+    play();
+  };
 };

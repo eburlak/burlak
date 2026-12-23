@@ -13,7 +13,7 @@ about 14 kB gzipped for everything.
 
 - [Install](#install)
 - [Charts](#charts): [Combo](#chartcombo), [Donut and Pie](#chartdonut-and-chartpie), [Radar](#chartradar), [Funnel](#chartfunnel), [shared settings](#shared-settings), [methods](#methods), [recipes](#recipes), [React](#react)
-- [Utilities](#utilities): [Date](#date), [Money](#money), [Random](#random), [Map](#map), [DOM](#dom), [Cookie](#cookie), [Url](#url), [Detection](#detection), [Emitter](#emitter), [Request](#request), [InView](#inview), [AjaxNavigation](#ajaxnavigation)
+- [Utilities](#utilities): [Date](#date), [Money](#money), [Random](#random), [Text](#text), [Map](#map), [DOM](#dom), [Cookie](#cookie), [Url](#url), [Detection](#detection), [Emitter](#emitter), [Request](#request), [InView](#inview), [AjaxNavigation](#ajaxnavigation)
 - [Known limitations](#known-limitations)
 - [Development](#development): [structure](#structure), [adding a chart](#adding-a-chart), [adding a utility](#adding-a-utility), [release](#release)
 
@@ -29,7 +29,7 @@ import * as Burlak from 'burlak';
 Burlak.Money.format(1234567); // '1 234 567'
 ```
 
-Named imports work too. `Date` and `Map` would shadow the built-in globals, so rename them:
+Named imports work too. `Date`, `Map` and `Text` would shadow the built-in globals, so rename them:
 
 ```js
 import { Chart, Date as BurlakDate } from 'burlak';
@@ -412,6 +412,29 @@ Burlak.Random.uid(4); // four hexadecimal parts joined with '-'
 ```
 
 `uid` uses `Math.random`: fine for keys, not for secrets.
+
+### Text
+
+`scramble(element, options)` turns random symbols into a text, letter by letter. It returns a function
+that stops the animation and shows the final text.
+
+```js
+const title = document.querySelector('h1');
+
+const stop = Burlak.Text.scramble(title);
+
+stop();
+```
+
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `text` | the text of the element | final text |
+| `glyphs` | capital Latin letters, digits and symbols | characters to pick from |
+| `characterDelay` | `55` | milliseconds to reveal one character |
+| `frameDelay` | `40` | milliseconds between changes of the symbols |
+
+The content is replaced with plain text, so nested tags are lost. Before starting again on the same
+element call the previous `stop`. With `prefers-reduced-motion` the final text appears at once.
 
 ### Map
 

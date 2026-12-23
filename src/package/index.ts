@@ -2,6 +2,7 @@ import * as DOM from './DOM';
 import * as Cookie from './Cookie';
 import * as Url from './Url';
 import * as Random from './Random';
+import * as Text from './Text';
 import * as Map from './Map';
 import * as Money from './Money';
 import * as Detection from './Detection';
@@ -17,6 +18,7 @@ export {
   Cookie,
   Url,
   Random,
+  Text,
   Map,
   Money,
   Detection,

@@ -1,9 +1,14 @@
-export const create = (tag, props, html, children) => {
+export const create = (
+  tag: string,
+  props?: Record<string, string | number> | null,
+  html?: string | null,
+  children?: Element | Element[] | null
+) => {
   const element = document.createElement(tag);
 
-  for (let prop in props) {
-    element.setAttribute(prop, props[prop]);
-  }
+  Object.entries(props || {}).forEach(([name, value]) =>
+    element.setAttribute(name, String(value))
+  );
 
   if (html) {
     element.innerHTML = html;
@@ -23,8 +28,4 @@ export const create = (tag, props, html, children) => {
   return element;
 };
 
-export const remove = (element) => {
-  const parent = element.parentNode;
-
-  parent.removeChild(element);
-};
+export const remove = (element: Element) => element.remove();

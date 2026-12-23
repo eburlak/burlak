@@ -3,6 +3,7 @@ import {
   generateRandomColor,
   colorChangeTone,
   getHex,
+  getTransparent,
   deepMerge,
 } from '../../common';
 import settings from './settings';
@@ -19,39 +20,47 @@ type TData = {
   }>;
 };
 
+type TValue = {
+  name: string;
+  value: number;
+  index: number;
+  state: number;
+  color: string;
+  x: number;
+  y: number;
+  area: {
+    xStart: number;
+    yStart: number;
+    xEnd: number;
+    yEnd: number;
+  };
+  first?: boolean;
+  last?: boolean;
+  hovered?: boolean;
+};
+
+type TDataset = {
+  index: number;
+  name: string;
+  sameCount: number;
+  sameIndex: number;
+  smooth?: boolean;
+  type: 'line' | 'dot' | 'bar';
+  values: TValue[];
+  color: string;
+};
+
 type TPreparedData = {
   labels: Array<{
     value: string;
     xStart?: number;
     xEnd?: number;
   }>;
-  datasets: Array<{
-    index: number;
-    name: string;
-    sameCount: number;
-    smooth?: boolean;
-    type: 'line' | 'dot' | 'bar';
-    values: Array<{
-      name: string;
-      value: number;
-      index?: number;
-      state?: number;
-      first?: boolean;
-      last?: boolean;
-      hovered?: boolean;
-      color?: string;
-      x?: number;
-      y?: number;
-      area?: {
-        xStart: number;
-        yStart: number;
-        xEnd: number;
-        yEnd: number;
-      };
-    }>;
-    color?: string;
-  }>;
+  datasets: TDataset[];
 };
+
+const entranceStagger = 0.6;
+const dotAppearanceDistance = 8;
 
 export default class Combo extends Chart {
   constructor(props: TProps) {
@@ -67,15 +76,8 @@ export default class Combo extends Chart {
       ...data.datasets.map((datasets) => (datasets.values || []).length)
     );
 
-    const bars = data.datasets.filter((dataset) => dataset.type === 'bar');
-
-    if (bars.length) {
+    if (data.datasets.some((dataset) => dataset.type === 'bar')) {
       this.settings.data.initialValue = 0;
-      const drawRect = this.getRect('bar');
-      const partWidth = drawRect.width / maxCount;
-
-      this.settings.data.line.offset.left = partWidth / 2;
-      this.settings.data.line.offset.right = partWidth / 2;
     }
 
     return {
@@ -85,14 +87,15 @@ export default class Combo extends Chart {
       datasets: data.datasets.map((dataset, index) => {
         const color = getHex(dataset.color) || generateRandomColor();
 
-        const sameCount = data.datasets.filter(
+        const sameDatasets = data.datasets.filter(
           (datasetInner) => datasetInner.type === dataset.type
-        ).length;
+        );
 
         return {
           ...dataset,
           color,
-          sameCount,
+          sameCount: sameDatasets.length,
+          sameIndex: sameDatasets.indexOf(dataset),
           index,
           values: [
             ...dataset.values,
@@ -107,6 +110,9 @@ export default class Combo extends Chart {
             color,
             value,
             state: 0,
+            x: 0,
+            y: 0,
+            area: { xStart: 0, yStart: 0, xEnd: 0, yEnd: 0 },
           })),
         };
       }),
@@ -114,6 +120,21 @@ export default class Combo extends Chart {
   }
 
   getData = () => this.data as TPreparedData;
+
+  alignLineToBars() {
+    const bars = this.getData().datasets.find(({ type }) => type === 'bar');
+
+    if (!bars) {
+      return;
+    }
+
+    const { offset } = this.getSettings().data.line;
+    const halfPartWidth =
+      this.getRect('bar').width / (bars.values.length || 1) / 2;
+
+    offset.left = halfPartWidth;
+    offset.right = halfPartWidth;
+  }
 
   grid() {
     const canvas = this.canvas;
@@ -336,6 +357,13 @@ export default class Combo extends Chart {
     });
   }
 
+  getEntrance(index: number, count: number) {
+    const delay = (index / count) * entranceStagger;
+    const progress = this.state.loading * (1 + entranceStagger) - delay;
+
+    return 1 - (1 - Math.min(Math.max(progress, 0), 1)) ** 3;
+  }
+
   getInterpolation(value: number, values: number[]) {
     const canvas = this.canvas;
     const settings = this.getSettings();
@@ -345,11 +373,7 @@ export default class Combo extends Chart {
       settings.offset.top +
       settings.grid.offset.top +
       settings.grid.styles.borderWidth;
-    const percent =
-      ((value * this.state.loading - min * (min > 0 ? this.state.loading : 1)) *
-        100) /
-      (max - min) /
-      100;
+    const percent = (value - min) / (max - min || 1);
     const height =
       canvas.element.clientHeight -
       settings.offset.top -
@@ -363,12 +387,8 @@ export default class Combo extends Chart {
 
   getValues(): number[] {
     const data = this.getData();
-    const settings = this.getSettings();
-    const acc = [];
-
-    if (settings.data.initialValue || settings.data.initialValue === 0) {
-      acc.push(settings.data.initialValue);
-    }
+    const { initialValue } = this.getSettings().data;
+    const acc = Number.isFinite(initialValue) ? [initialValue] : [];
 
     return data.datasets.reduce(
       (acc, dataset) => [...acc, ...dataset.values.map((value) => value.value)],
@@ -384,13 +404,152 @@ export default class Combo extends Chart {
       return;
     }
 
+    this.drawColumn();
     data.datasets.forEach((dataset) => {
       this.draw?.[dataset.type]?.(dataset);
     });
   }
 
+  drawColumn() {
+    const { context, element } = this.canvas;
+    const { data, labels, offset } = this.getSettings();
+    const [dataset] = this.getData().datasets;
+
+    if (!data.column.enabled || !dataset) {
+      return;
+    }
+
+    dataset.values
+      .filter((value) => value.state)
+      .forEach(({ area, state }) => {
+        context.save();
+        context.globalAlpha = data.column.opacity * state;
+        context.fillStyle = labels.styles.color;
+        context.fillRect(
+          area.xStart,
+          offset.top,
+          area.xEnd - area.xStart,
+          element.clientHeight - offset.top - offset.bottom
+        );
+        context.restore();
+      });
+  }
+
+  drawBar({
+    x,
+    width,
+    y,
+    y0,
+    color,
+  }: {
+    x: number;
+    width: number;
+    y: number;
+    y0: number;
+    color: string;
+  }) {
+    const { context } = this.canvas;
+    const { gradient, radius } = this.getSettings().data.bar;
+    const corner = Math.min(radius, width / 2, Math.abs(y0 - y));
+    const cornerY = y <= y0 ? y + corner : y - corner;
+
+    if (gradient.enabled) {
+      const fill = context.createLinearGradient(0, y, 0, y0);
+
+      fill.addColorStop(0, color);
+      fill.addColorStop(1, getTransparent(color, gradient.opacity));
+      context.fillStyle = fill;
+    } else {
+      context.fillStyle = color;
+    }
+
+    context.beginPath();
+    context.moveTo(x, y0);
+    context.lineTo(x, cornerY);
+    context.arcTo(x, y, x + corner, y, corner);
+    context.lineTo(x + width - corner, y);
+    context.arcTo(x + width, y, x + width, cornerY, corner);
+    context.lineTo(x + width, y0);
+    context.fill();
+  }
+
+  drawLine({ values, color, smooth }: TDataset) {
+    const { context } = this.canvas;
+    const { area, glow, styles } = this.getSettings().data.line;
+    const scale = this.getValues();
+    const base = this.getInterpolation(
+      Math.min(Math.max(0, Math.min(...scale)), Math.max(...scale)),
+      scale
+    );
+
+    context.save();
+    context.strokeStyle = color;
+    context.lineWidth = styles.lineWidth;
+    context.lineJoin = 'round';
+
+    if (glow.enabled) {
+      context.shadowColor = color;
+      context.shadowBlur = glow.blur;
+    }
+
+    if (smooth) {
+      context.drawLineCurve(values.map(({ x, y }) => ({ x, y })));
+    } else {
+      context.beginPath();
+      values.forEach(({ x, y }) => context.lineTo(x, y));
+      context.stroke();
+    }
+
+    if (area.enabled) {
+      const top = Math.min(...values.map(({ y }) => y));
+      const fill = context.createLinearGradient(0, top, 0, base);
+
+      fill.addColorStop(0, getTransparent(color, area.opacity));
+      fill.addColorStop(1, getTransparent(color, 0));
+      context.shadowColor = 'transparent';
+      context.fillStyle = fill;
+      context.lineTo(values[values.length - 1].x, base);
+      context.lineTo(values[0].x, base);
+      context.closePath();
+      context.fill();
+    }
+
+    context.restore();
+  }
+
+  drawDots(
+    { type, values, color }: TDataset,
+    visibleEnd: number
+  ) {
+    const { context } = this.canvas;
+    const { data, view } = this.getSettings();
+    const { hollow, hover, width } = data.line.dots;
+    const isHollow = hollow && type === 'line';
+
+    context.save();
+    context.lineWidth = 2;
+    context.fillStyle = isHollow ? view.styles.background : color;
+    context.strokeStyle = isHollow ? color : view.styles.background;
+
+    values.forEach(({ x, y, state }) => {
+      const radius = width + (hover.enabled ? hover.width * state : 0);
+      const appearance = Math.min((visibleEnd - x) / dotAppearanceDistance, 1);
+
+      if (appearance <= 0) {
+        return;
+      }
+
+      context.beginPath();
+      context.arc(x, y, radius * appearance, 0, 2 * Math.PI);
+      context.fill();
+      context.stroke();
+    });
+
+    context.restore();
+  }
+
   draw = {
-    bar: (dataset: TPreparedData['datasets'][number]) => {
+    bar: (dataset: TDataset) => {
       const canvas = this.canvas;
       const settings = this.getSettings();
       const barRect = this.getRect('bar');
@@ -398,14 +557,9 @@ export default class Combo extends Chart {
       const drawStart = barRect.left;
       const partWidth = barRect.width / dataset.values.length;
 
-      settings.data.line.offset.left = settings.data.line.offset.right =
-        partWidth / 2;
-
       dataset.values.forEach((value, index) => {
         value.first = !index;
         value.last = index === dataset.values.length - 1;
-
-        canvas.context.beginPath();
 
         const color = colorChangeTone(
           dataset.color,
@@ -414,21 +568,20 @@ export default class Combo extends Chart {
             : 1
         );
 
-        canvas.context.strokeStyle = color;
-        canvas.context.fillStyle = color;
-
-        const barWidth =
-          partWidth / dataset.sameCount -
-          settings.data.bar.offset / dataset.sameCount;
+        const barWidth = Math.max(
+          (partWidth - settings.data.bar.offset) / dataset.sameCount,
+          0
+        );
         const x =
           drawStart +
           settings.data.bar.offset / 2 +
           partWidth * index +
-          barWidth * dataset.index;
+          barWidth * dataset.sameIndex;
 
-        const xStart = x;
-        const xEnd = x + barWidth;
-        const y = this.getInterpolation(value.value, this.getValues());
+        const y = this.getInterpolation(
+          value.value * this.getEntrance(index, dataset.values.length),
+          this.getValues()
+        );
         const y0 = this.getInterpolation(0, this.getValues());
 
         value.area = {
@@ -445,14 +598,10 @@ export default class Combo extends Chart {
 
         this.checkIsHovered(value);
 
-        canvas.context.moveTo(xStart, y0);
-        canvas.context.lineTo(xStart, y);
-        canvas.context.lineTo(xEnd, y);
-        canvas.context.lineTo(xEnd, y0);
-        canvas.context.fill();
+        this.drawBar({ x, width: barWidth, y, y0, color });
       });
     },
-    line: (dataset: TPreparedData['datasets'][number]) => {
+    line: (dataset: TDataset) => {
       const canvas = this.canvas;
       const settings = this.getSettings();
       const drawRect = this.getRect('line');
@@ -462,17 +611,6 @@ export default class Combo extends Chart {
         drawRect.width /
         (dataset.values.length === 1 ? 1 : dataset.values.length - 1);
 
-      // let { canvas, settings } = this,
-      //   { data, offset, grid } = settings,
-      //   { element, context } = canvas,
-      //   { line } = data,
-      //   { lineWidth } = line.styles,
-      //   { values, color, smooth } = dataset,
-      //   drawRect = this.getRect('line'),
-      //   viewRect = this.getRect('view'),
-      //   drawStart = drawRect.left,
-      //   partWidth =
-      //     drawRect.width / (values.length === 1 ? 1 : values.length - 1);
       dataset.values.forEach((value, index) => {
         let x = drawStart + partWidth * index,
           y = this.getInterpolation(value.value, this.getValues());
@@ -491,54 +629,38 @@ export default class Combo extends Chart {
         this.checkIsHovered(value);
       });
 
-      if (dataset.type === 'line') {
-        canvas.context.strokeStyle = dataset.color;
-        canvas.context.lineWidth = settings.data.line.styles.lineWidth;
-        canvas.context.lineJoin = 'round';
+      canvas.context.save();
 
-        if (dataset.smooth) {
-          canvas.context.drawLineCurve(
-            dataset.values.map((item) => ({ x: item.x, y: item.y }))
-          );
-        } else {
-          canvas.context.beginPath();
+      const progress = Math.min(
+        1 - (1 - this.state.loading) ** 2,
+        settings.data.line.progress
+      );
 
-          dataset.values.forEach((value, index) => {
-            if (!index) {
-              canvas.context.moveTo(value.x, value.y);
-            } else {
-              canvas.context.lineTo(value.x, value.y);
-            }
-          });
+      const visibleEnd =
+        progress < 1
+          ? drawStart + drawRect.width * progress
+          : canvas.element.clientWidth;
 
-          canvas.context.stroke();
-        }
+      if (progress < 1) {
+        canvas.context.beginPath();
+        canvas.context.rect(0, 0, visibleEnd, canvas.element.clientHeight);
+        canvas.context.clip();
       }
+
+      if (dataset.type === 'line') {
+        this.drawLine(dataset);
+      }
+
+      canvas.context.restore();
+
       if (dataset.type === 'dot' || settings.data.line?.dots?.enabled) {
-        canvas.context.fillStyle = dataset.color;
-        canvas.context.strokeStyle = colorChangeTone(dataset.color, -50);
-        dataset.values.forEach((value, index) => {
-          canvas.context.beginPath();
-          canvas.context.arc(
-            value.x,
-            value.y,
-            settings.data.line.dots.width +
-              (settings.data.line.dots.hover.enabled
-                ? settings.data.line.dots.hover.width * value.state
-                : 0),
-            0,
-            2 * Math.PI
-          );
-          canvas.context.fill();
-          canvas.context.closePath();
-          canvas.context.stroke();
-        });
+        this.drawDots(dataset, visibleEnd);
       }
     },
-    dot: (dataset) => this.draw.line(dataset),
+    dot: (dataset: TDataset) => this.draw.line(dataset),
   };
 
-  getRect(type) {
+  getRect(type: 'view' | 'grid' | 'bar' | 'line') {
     const canvas = this.canvas;
     const settings = this.getSettings();
     const { offset, grid, data } = settings;
@@ -575,17 +697,17 @@ export default class Combo extends Chart {
       right: gridRect.right + data.line.offset.right,
       width: gridRect.width - data.line.offset.left - data.line.offset.right,
     };
-    const obj = {
+    const rects = {
       view: viewRect,
       grid: gridRect,
       bar: barRect,
       line: lineRect,
     };
 
-    return type && obj[type] ? obj[type] : obj;
+    return rects[type];
   }
 
-  checkIsHovered(item) {
+  checkIsHovered(item: TValue) {
     const cursor = this.cursor;
 
     item.hovered =
@@ -606,7 +728,7 @@ export default class Combo extends Chart {
     const settings = this.getSettings();
     const data = this.getData();
 
-    const hovered = data.datasets.reduce((acc, dataset) => {
+    const hovered = data.datasets.reduce<TValue[]>((acc, dataset) => {
       const items = dataset.values.filter((value) => value.hovered);
 
       return [...acc, ...items];
@@ -640,20 +762,14 @@ export default class Combo extends Chart {
     });
   }
 
-  render = (props: { by: ERenderBy }) => {
-    let time = 300;
-
-    if (this.renderTimeout) {
-      clearTimeout(this.renderTimeout);
-    }
-
-    this.renderTimeout = window.setTimeout(() => {
-      super.baseRender(props);
+  render(props: { by: ERenderBy }) {
+    this.scheduleRender(props, () => {
+      this.alignLineToBars();
       this.grid();
       this.labels();
       this.datasets();
       this.values();
       this.tooltip();
-    }, time / 60);
-  };
+    });
+  }
 }

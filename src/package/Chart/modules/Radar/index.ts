@@ -18,20 +18,20 @@ type TData = {
   }>;
 };
 
+type TValue = {
+  value: number;
+  dataset: number;
+  index: number;
+  hovered?: boolean;
+  state?: number;
+};
+
 type TPreparedData = {
   labels: string[];
   datasets: Array<{
     name: string;
-    color?: string;
-    values: Array<{
-      value: number;
-      name: string;
-      dataset: number;
-      index: number;
-      coords?: ReturnType<typeof getPointOnArc>;
-      hovered?: boolean;
-      state?: number;
-    }>;
+    color: string;
+    values: TValue[];
   }>;
 };
 
@@ -45,36 +45,19 @@ export default class Radar extends Chart {
   }
 
   prepareData(data: TData): TPreparedData {
+    const labels = data.labels || [];
+
     return {
-      labels: data.labels || [],
-      datasets: data.datasets.reduce((acc, dataset, datasetIndex) => {
-        const nextDataset = {
-          ...dataset,
-          color: dataset.color || generateRandomColor(),
-          values: dataset.values || [],
-        };
-
-        if (nextDataset.values.length > data.labels.length) {
-          nextDataset.values.length = data.labels.length;
-        }
-
-        if (nextDataset.values.length < data.labels.length) {
-          for (let i = nextDataset.values.length; i < data.labels.length; i++) {
-            nextDataset.values.push(0);
-          }
-        }
-
-        acc.push({
-          ...nextDataset,
-          values: dataset.values.map((value, index) => ({
-            value,
-            dataset: datasetIndex,
-            index,
-          })),
-        });
-
-        return acc;
-      }, []),
+      labels,
+      datasets: data.datasets.map((dataset, datasetIndex) => ({
+        ...dataset,
+        color: dataset.color || generateRandomColor(),
+        values: labels.map((_, index) => ({
+          value: dataset.values?.[index] || 0,
+          dataset: datasetIndex,
+          index,
+        })),
+      })),
     };
   }
 
@@ -113,7 +96,7 @@ export default class Radar extends Chart {
 
   tooltip = () => {
     const data = this.getData();
-    const values = data.datasets.reduce(
+    const values = data.datasets.reduce<TValue[]>(
       (acc, item) => [...acc, ...item.values],
       []
     );
@@ -124,12 +107,12 @@ export default class Radar extends Chart {
     if (hovered.length) {
       super.tooltip({
         title: {
-          value: labels[hovered[0]['index']],
+          value: labels[hovered[0].index],
         },
         panels: hovered.map((item) => {
           return {
             colorPanel: {
-              color: this.data.datasets[item['dataset']].color,
+              color: data.datasets[item.dataset].color,
             },
             texts: [
               {
@@ -137,7 +120,7 @@ export default class Radar extends Chart {
               },
             ],
             footer: {
-              text: this.data.datasets[item['dataset']].name,
+              text: data.datasets[item.dataset].name,
             },
           };
         }),
@@ -239,7 +222,7 @@ export default class Radar extends Chart {
     const coords = this.getCoords();
 
     const flatValues = data.datasets
-      .reduce((acc, item) => [...acc, ...item.values], [])
+      .reduce<TValue[]>((acc, item) => [...acc, ...item.values], [])
       .map((value) => value.value);
     const max = Math.max(...flatValues);
 
@@ -259,8 +242,6 @@ export default class Radar extends Chart {
           coords.widthHalf * percent * state.loading,
           coords.piStart + coords.piPart * j
         );
-
-        value.coords = point;
 
         if (j === 0) {
           canvas.context.moveTo(point.x, point.y);
@@ -321,14 +302,9 @@ export default class Radar extends Chart {
         });
 
         if (settings.data.dots.enabled) {
-          let dotSize = settings.data.dots.styles.width * state.loading;
-
-          if (value.hasOwnProperty('state')) {
-            dotSize +=
-              (settings.data.dots.styles.hover.width -
-                settings.data.dots.styles.width) *
-              value.state;
-          }
+          const { width, hover } = settings.data.dots.styles;
+          const dotSize =
+            width * state.loading + (hover.width - width) * (value.state || 0);
 
           canvas.context.beginPath();
           canvas.context.arc(point.x, point.y, dotSize, 0, 2 * Math.PI);
@@ -340,19 +316,12 @@ export default class Radar extends Chart {
     }
   }
 
-  render = (props: { by: ERenderBy }) => {
-    const time = 300;
-
-    if (this.renderTimeout) {
-      clearTimeout(this.renderTimeout);
-    }
-
-    this.renderTimeout = window.setTimeout(() => {
-      super.baseRender(props);
+  render(props: { by: ERenderBy }) {
+    this.scheduleRender(props, () => {
       this.scheme();
       this.labels();
       this.datasets();
       this.tooltip();
-    }, time / 60);
-  };
+    });
+  }
 }

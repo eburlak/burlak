@@ -48,6 +48,10 @@ export default {
     enabled: true,
     offset: 0,
     digits: 2,
+    column: {
+      enabled: true,
+      opacity: 0.08,
+    },
     line: {
       offset: {
         left: 0,
@@ -55,9 +59,19 @@ export default {
         right: 0,
         bottom: 0,
       },
+      progress: 1,
+      area: {
+        enabled: true,
+        opacity: 0.25,
+      },
+      glow: {
+        enabled: true,
+        blur: 12,
+      },
       dots: {
         enabled: true,
-        width: 5,
+        hollow: true,
+        width: 4,
         hover: {
           enabled: true,
           width: 3,
@@ -69,6 +83,11 @@ export default {
     },
     bar: {
       offset: 10,
+      radius: 0,
+      gradient: {
+        enabled: true,
+        opacity: 0.35,
+      },
       hover: {
         enabled: true,
         value: 50,

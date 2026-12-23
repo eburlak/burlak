@@ -62,19 +62,19 @@ const AjaxNavigation = function(options) {
   };
 
   this.appendPreloader = function() {
-    var self = this;
-    this.preloader = this.createPreloader();
-    document.body.appendChild(this.preloader);
+    var preloader = this.createPreloader();
+    this.preloader = preloader;
+    document.body.appendChild(preloader);
     setTimeout(function() {
-      self.preloader.classList.add('preloader__visible');
+      preloader.classList.add('preloader__visible');
     }, 0);
   };
 
   this.removePreloader = function() {
-    var self = this;
-    self.preloader.classList.remove('preloader__visible');
+    var preloader = this.preloader;
+    preloader.classList.remove('preloader__visible');
     setTimeout(function() {
-      self.preloader.parentNode.removeChild(self.preloader);
+      preloader.remove();
     }, 400);
   };
 

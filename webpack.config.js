@@ -2,7 +2,10 @@ const path = require('path');
 const webpack = require('webpack');
 
 const { CleanWebpackPlugin } = require('clean-webpack-plugin');
+const CopyWebpackPlugin = require('copy-webpack-plugin');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
+
+const { version } = require('./package.json');
 
 const isProduction = process.argv.some((arg) => arg.includes('production'));
 
@@ -15,10 +18,11 @@ const plugins = [new CleanWebpackPlugin()];
 if (buildTarget == 'app') {
   plugins.push(
     new webpack.HotModuleReplacementPlugin(),
+    new webpack.DefinePlugin({ VERSION: JSON.stringify(version) }),
+    new CopyWebpackPlugin({ patterns: ['./assets/preview.png'] }),
     new HtmlWebpackPlugin({
       template: './src/app/index.html',
-      title: 'burlak',
-      rootUrl: '/',
+      title: 'burlak - canvas charts and browser utilities',
     })
   );
 }
@@ -28,7 +32,7 @@ module.exports = {
   entry:
     buildTarget === 'package'
       ? './src/package/index.ts'
-      : ['./src/app/index.js'],
+      : './src/app/index.ts',
   resolve: {
     extensions: ['.tsx', '.ts', '.js'],
   },

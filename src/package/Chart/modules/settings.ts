@@ -1,5 +1,8 @@
 export default {
   animated: true,
+  replay: {
+    enabled: false,
+  },
   view: {
     styles: {
       background: '#202020',
@@ -14,10 +17,10 @@ export default {
     enabled: true,
     styles: {
       color: '#ffffff',
-      background: '#403f4c',
-      borderColor: '#fff',
-      borderWidth: 0,
-      borderRadius: 3,
+      background: '#111114',
+      borderColor: '#36363d',
+      borderWidth: 1,
+      borderRadius: 6,
       fontSize: 12,
       padding: {
         top: 10,

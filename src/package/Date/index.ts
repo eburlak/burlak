@@ -4,14 +4,26 @@ type TOptions = {
   weekStartFromSunday?: boolean;
 };
 
+type TDay = {
+  day: number;
+  month: number;
+  year: number;
+  previous?: boolean;
+  current?: boolean;
+  next?: boolean;
+  today?: boolean;
+};
+
 export const MILLESECONDS = {
   seconds: 1000,
   minutes: 60 * 1000,
   hours: 60 * 1000 * 60,
   days: 60 * 1000 * 60 * 24,
   months: 60 * 1000 * 60 * 24 * 30,
-  years: 60 * 1000 * 60 * 24 * 30 * 365,
+  years: 60 * 1000 * 60 * 24 * 365,
 };
+
+type TUnit = keyof typeof MILLESECONDS;
 
 const dayProcess = (day: number, weekStartFromSunday: boolean): number =>
   weekStartFromSunday ? day : day === 0 ? 6 : day - 1;
@@ -47,7 +59,7 @@ export const getMonth = (options: TOptions = {}) => {
     date: new Date(year, month + 1),
   };
 
-  const data = [];
+  const data: TDay[] = [];
 
   for (let day = current.firstWeekDay - 1; day >= 0; day--) {
     data.push({
@@ -91,25 +103,28 @@ export const getMonth = (options: TOptions = {}) => {
   return data;
 };
 
-export const getDifference = (start: Date, end = new Date()) => {
+export const getDifference = (
+  start?: Date | null,
+  end = new Date()
+): Record<TUnit, number> | null => {
   if (!start) {
     return null;
   }
 
   const diff = +end - +start;
 
-  return Object.keys(MILLESECONDS).reduce((acc, key) => {
+  return (Object.keys(MILLESECONDS) as TUnit[]).reduce((acc, key) => {
     acc[key] = Math.floor(diff / MILLESECONDS[key]);
 
     return acc;
-  }, {});
+  }, {} as Record<TUnit, number>);
 };
 
 export const format = (date: Date, format: string) => {
   let result = format.replace(/{{yyyy}}/g, date.getFullYear().toString());
 
   result = result.replace(
-    /mm/g,
+    /{{mm}}|mm/g,
     (date.getMonth() + 1).toString().padStart(2, '0')
   );
 

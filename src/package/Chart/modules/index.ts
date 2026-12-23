@@ -1,7 +1,11 @@
 import { deepMerge, colorChangeTone } from '../common';
 import { lineHeightCoefficient } from './constants';
 import settings from './settings';
-import { ERenderBy, EType, TProps, TTooltip } from './types';
+import { ERenderBy, EType, TProps, TTooltip, TTooltipPanelLayout } from './types';
+
+const visibleShareToStart = 0.15;
+const loadingDuration = 900;
+const renderDelay = 5;
 
 export default class Chart {
   settings: TProps['settings'];
@@ -15,7 +19,8 @@ export default class Chart {
   state: { loading: number };
   data: TProps['data'];
 
-  renderTimeout: number;
+  renderTimeout = 0;
+  loadingFrame = 0;
 
   constructor(props: TProps) {
     this.settings = deepMerge(structuredClone(settings), props.settings || {});
@@ -24,7 +29,7 @@ export default class Chart {
 
     this.canvas = {
       element: props.element,
-      context: props.element.getContext('2d'),
+      context: props.element.getContext('2d') as CanvasRenderingContext2D,
       valid:
         props.element instanceof Element &&
         props.element.tagName.toLowerCase() === 'canvas',
@@ -41,7 +46,7 @@ export default class Chart {
     this.init();
   }
 
-  prepareData(data) {
+  prepareData(data: any): any {
     return data;
   }
 
@@ -84,21 +89,51 @@ export default class Chart {
     canvas.context.clearRect(0, 0, canvas.element.width, canvas.element.height);
   }
 
+  getDrawable() {
+    const { clientWidth, clientHeight } = this.canvas.element;
+
+    return clientWidth > 0 && clientHeight > 0;
+  }
+
+  scheduleRender(props: { by: ERenderBy }, paint: () => void) {
+    clearTimeout(this.renderTimeout);
+
+    this.renderTimeout = window.setTimeout(() => {
+      this.baseRender(props);
+
+      if (this.getDrawable()) {
+        paint();
+      }
+    }, renderDelay);
+  }
+
   loading() {
+    cancelAnimationFrame(this.loadingFrame);
+
     if (this.state.loading >= 1) {
       return;
     }
 
-    setTimeout(() => {
-      this.state.loading += 60 / 2000;
-      this.state.loading = this.state.loading > 1 ? 1 : this.state.loading;
+    let previousAt = performance.now();
 
+    const step = (now: number) => {
+      const elapsed = Math.max(now - previousAt, 0);
+
+      previousAt = now;
+      this.state.loading = Math.min(
+        this.state.loading + elapsed / loadingDuration,
+        1
+      );
       this.render({
         by: ERenderBy.LOADING,
       });
 
-      this.loading();
-    }, 1000 / 60);
+      if (this.state.loading < 1) {
+        this.loadingFrame = requestAnimationFrame(step);
+      }
+    };
+
+    this.loadingFrame = requestAnimationFrame(step);
   }
 
   listeners() {
@@ -137,11 +172,52 @@ export default class Chart {
     });
   }
 
+  getReplayed() {
+    const { animated, replay } = this.getSettings();
+
+    return animated && replay.enabled;
+  }
+
+  resetLoading() {
+    cancelAnimationFrame(this.loadingFrame);
+    this.state.loading = 0;
+    this.render({
+      by: ERenderBy.LOADING,
+    });
+  }
+
+  watchVisibility() {
+    new IntersectionObserver(
+      (entries) => {
+        const { isIntersecting, intersectionRatio } =
+          entries[entries.length - 1];
+
+        if (!isIntersecting && this.getReplayed()) {
+          this.resetLoading();
+        } else if (intersectionRatio >= visibleShareToStart) {
+          this.loading();
+        }
+
+        if (isIntersecting && !this.canvas.element.width) {
+          this.render({
+            by: ERenderBy.RESIZE,
+          });
+        }
+      },
+      { threshold: [0, visibleShareToStart] }
+    ).observe(this.canvas.element);
+  }
+
   init() {
     this.render({
       by: ERenderBy.INIT,
     });
-    this.loading();
+
+    if (!this.getReplayed()) {
+      this.loading();
+    }
+
+    this.watchVisibility();
     this.listeners();
   }
 
@@ -163,165 +239,132 @@ export default class Chart {
     canvas.context.textAlign = 'left';
     canvas.context.textBaseline = 'middle';
 
-    const calculateSize = () => {
-      data.title = {
-        ...data.title,
+    const { styles } = settings.tooltip;
+
+    const getLayout = () => {
+      const title = {
+        value: data.title?.value || '',
         width: 0,
         height: 0,
         x: 0,
         y: 0,
       };
 
-      if (!!data.title?.value) {
-        data.title.width =
-          canvas.context.measureText(data.title.value).width +
-          settings.tooltip.styles.padding.left +
-          settings.tooltip.styles.padding.right +
-          settings.tooltip.styles.borderWidth;
-
-        data.title.height =
-          settings.tooltip.styles.padding.top * 2 +
-          settings.tooltip.styles.fontSize * lineHeightCoefficient +
-          settings.tooltip.styles.borderWidth / 2;
-
-        data.title.x =
-          settings.tooltip.styles.padding.left +
-          settings.tooltip.styles.borderWidth / 2;
-
-        data.title.y =
-          data.title.height / 2 + settings.tooltip.styles.borderWidth / 2;
+      if (title.value) {
+        title.width =
+          canvas.context.measureText(title.value).width +
+          styles.padding.left +
+          styles.padding.right +
+          styles.borderWidth;
+        title.height =
+          styles.padding.top * 2 +
+          styles.fontSize * lineHeightCoefficient +
+          styles.borderWidth / 2;
+        title.x = styles.padding.left + styles.borderWidth / 2;
+        title.y = title.height / 2 + styles.borderWidth / 2;
       }
 
-      data.panels?.forEach((panel, index) => {
-        panel = {
-          ...panel,
+      const panels: TTooltipPanelLayout[] = [];
+      const getPanelsWidth = () =>
+        panels.reduce((total, panel) => total + panel.width, 0);
+
+      (data.panels || []).forEach(({ colorPanel, texts = [], footer }) => {
+        const panel: TTooltipPanelLayout = {
           width: 0,
           height: 0,
-          x: (() => {
-            let result = 0;
-            for (let i = index - 1; i >= 0; i--) {
-              result += data.panels[i].width;
-            }
-
-            return result;
-          })(),
-          y: data.title.height,
+          x: getPanelsWidth(),
+          y: title.height,
+          colorPanel: null,
+          texts: [],
+          footer: null,
         };
 
-        if (panel.colorPanel?.color) {
-          panel.colorPanel.height = 3;
-          panel.colorPanel.x = settings.tooltip.styles.borderWidth / 2;
-          panel.colorPanel.y = 0;
+        const fitWidth = (value: string) => {
+          panel.width = Math.max(
+            panel.width,
+            canvas.context.measureText(value).width + styles.borderWidth
+          );
+        };
+
+        if (colorPanel?.color) {
+          panel.colorPanel = {
+            color: colorPanel.color,
+            height: 3,
+            x: styles.borderWidth / 2,
+            y: 0,
+          };
           panel.height += panel.colorPanel.height;
         }
 
-        panel.texts?.forEach((text, index) => {
-          if (!text?.value) {
+        texts.forEach(({ value }, index) => {
+          if (!value) {
             return;
           }
 
-          let width =
-            canvas.context.measureText(text.value).width +
-            settings.tooltip.styles.borderWidth;
+          const lineHeight = styles.fontSize * lineHeightCoefficient;
+          const paddingTop = index === 0 ? styles.padding.top : 0;
+          const paddingBottom =
+            index === texts.length - 1 ? styles.padding.bottom : 0;
 
-          if (panel.width < width) {
-            panel.width = width;
-          }
-
-          text.height =
-            settings.tooltip.styles.fontSize * lineHeightCoefficient;
-          text.x =
-            settings.tooltip.styles.padding.left +
-            settings.tooltip.styles.borderWidth / 2;
-          text.y = panel.height + text.height / 2;
-
-          if (!index) {
-            text.height += settings.tooltip.styles.padding.top;
-            text.y += settings.tooltip.styles.padding.top;
-          }
-
-          if (index === panel.texts.length - 1) {
-            text.height += settings.tooltip.styles.padding.bottom;
-          }
-
-          panel.height += text.height;
+          fitWidth(value);
+          panel.texts.push({
+            value,
+            x: styles.padding.left + styles.borderWidth / 2,
+            y: panel.height + lineHeight / 2 + paddingTop,
+          });
+          panel.height += lineHeight + paddingTop + paddingBottom;
         });
 
-        if (panel.footer?.text) {
-          let width =
-            canvas.context.measureText(panel.footer.text).width +
-            settings.tooltip.styles.borderWidth;
+        if (footer?.text) {
+          const height =
+            styles.padding.bottom + styles.fontSize * lineHeightCoefficient;
 
-          if (panel.width < width) {
-            panel.width = width;
-          }
-
-          panel.footer.height =
-            settings.tooltip.styles.padding.bottom +
-            settings.tooltip.styles.fontSize * lineHeightCoefficient;
-          panel.footer.x =
-            settings.tooltip.styles.padding.left +
-            settings.tooltip.styles.borderWidth / 2;
-          panel.footer.y =
-            panel.height +
-            panel.footer.height / 2 -
-            settings.tooltip.styles.padding.bottom / 2;
-          panel.height +=
-            panel.footer.height + settings.tooltip.styles.borderWidth / 2;
+          fitWidth(footer.text);
+          panel.footer = {
+            value: footer.text,
+            x: styles.padding.left + styles.borderWidth / 2,
+            y: panel.height + height / 2 - styles.padding.bottom / 2,
+          };
+          panel.height += height + styles.borderWidth / 2;
         }
 
-        panel.width +=
-          settings.tooltip.styles.padding.left +
-          settings.tooltip.styles.padding.right;
-
-        data.panels[index] = panel;
+        panel.width += styles.padding.left + styles.padding.right;
+        panels.push(panel);
       });
 
-      const panelsWidth = data.panels.reduce(
-        (acc, panel) => acc + panel.width,
-        0
-      );
+      const panelsWidth = getPanelsWidth();
 
-      if (data.title.width > panelsWidth) {
-        const nextPanelWidth = data.title.width / data.panels.length;
-        let minCount = 0;
-        let oversizeWidth = 0;
+      if (title.width > panelsWidth) {
+        const evenWidth = title.width / panels.length;
+        const narrowCount = panels.filter(
+          (panel) => panel.width < evenWidth
+        ).length;
+        const oversizeWidth = panels.reduce(
+          (total, panel) => total + Math.max(panel.width - evenWidth, 0),
+          0
+        );
+        let nextX = 0;
 
-        for (let i = 0; i <= data.panels.length - 1; i++) {
-          if (data.panels[i].width >= nextPanelWidth) {
-            oversizeWidth += data.panels[i].width - nextPanelWidth;
-          } else {
-            minCount++;
+        panels.forEach((panel) => {
+          if (panel.width < evenWidth) {
+            panel.width = evenWidth - oversizeWidth / narrowCount;
           }
-        }
 
-        for (let i = 0; i <= data.panels.length - 1; i++) {
-          data.panels[i].width =
-            data.panels[i].width < nextPanelWidth
-              ? nextPanelWidth - oversizeWidth / minCount
-              : data.panels[i].width;
-
-          data.panels[i].x = (() => {
-            let result = 0;
-
-            for (let j = i - 1; j >= 0; j--) {
-              result += data.panels[j].width;
-            }
-
-            return result;
-          })();
-        }
+          panel.x = nextX;
+          nextX += panel.width;
+        });
       }
 
       return {
-        width: Math.max(data.title.width, panelsWidth),
+        title,
+        panels,
+        width: Math.max(title.width, panelsWidth),
         height:
-          data.title.height +
-          Math.max(...(data.panels || []).map((panel) => panel.height)),
+          title.height + Math.max(0, ...panels.map((panel) => panel.height)),
       };
     };
 
-    const { width, height } = calculateSize();
+    const { title, panels, width, height } = getLayout();
 
     const center = x;
     let left = x - width / 2;
@@ -411,52 +454,44 @@ export default class Chart {
     }
 
     canvas.context.fillStyle = settings.tooltip.styles.color;
-    if (data.title?.value) {
-      canvas.context.fillText(
-        data.title.value,
-        left + data.title.x,
-        top + data.title.y
-      );
+    if (title.value) {
+      canvas.context.fillText(title.value, left + title.x, top + title.y);
     }
 
-    data.panels.forEach((panel) => {
+    panels.forEach(({ colorPanel, texts, footer, ...panel }) => {
       canvas.context.fillStyle = settings.tooltip.styles.color;
 
-      if (panel.colorPanel && panel.colorPanel.color) {
+      if (colorPanel) {
         canvas.context.save();
-        canvas.context.fillStyle = panel.colorPanel.color;
+        canvas.context.fillStyle = colorPanel.color;
         canvas.context.beginPath();
         canvas.context.rect(
-          left + panel.x + panel.colorPanel.x,
-          top + panel.y + panel.colorPanel.y,
+          left + panel.x + colorPanel.x,
+          top + panel.y + colorPanel.y,
           panel.width - settings.tooltip.styles.borderWidth,
-          panel.colorPanel.height
+          colorPanel.height
         );
         canvas.context.fill();
         canvas.context.restore();
       }
 
-      if (panel.texts) {
-        panel.texts.forEach((text) => {
-          if (text.value) {
-            canvas.context.fillText(
-              text.value,
-              left + panel.x + text.x,
-              top + panel.y + text.y
-            );
-          }
-        });
-      }
+      texts.forEach((text) =>
+        canvas.context.fillText(
+          text.value,
+          left + panel.x + text.x,
+          top + panel.y + text.y
+        )
+      );
 
-      if (panel.footer && panel.footer.text) {
+      if (footer) {
         canvas.context.fillStyle = colorChangeTone(
           settings.tooltip.styles.color,
           -50
         );
         canvas.context.fillText(
-          panel.footer.text,
-          left + panel.x + panel.footer.x,
-          top + panel.y + panel.footer.y
+          footer.value,
+          left + panel.x + footer.x,
+          top + panel.y + footer.y
         );
       }
     });
@@ -470,7 +505,13 @@ export default class Chart {
     canvas.context.fillRect(0, 0, canvas.element.width, canvas.element.height);
   }
 
-  hover({ item, isHovered }) {
+  hover({
+    item,
+    isHovered,
+  }: {
+    item: { state?: number };
+    isHovered: boolean;
+  }) {
     const settings = this.getSettings();
     const step = 1 / 20;
 
@@ -478,54 +519,27 @@ export default class Chart {
       return;
     }
 
-    if (isHovered) {
-      if (!item.hasOwnProperty('state')) {
-        item.state = 0;
-      }
+    const state = item.state || 0;
+    const target = isHovered ? 1 : 0;
 
-      if (settings.animated) {
-        if (item.state < 1) {
-          item.state += step;
-
-          if (item.state > 1) {
-            item.state = 1;
-          }
-
-          this.render({
-            by: ERenderBy.HOVER,
-          });
-        }
-      } else {
-        item.state = 1;
-
-        this.render({
-          by: ERenderBy.HOVER,
-        });
-      }
-    } else {
-      if (settings.animated) {
-        if (item.state > 0) {
-          item.state -= step;
-
-          if (item.state < 0) {
-            item.state = 0;
-          }
-
-          this.render({
-            by: ERenderBy.HOVER,
-          });
-        }
-      } else {
-        item.state = 0;
-
-        this.render({
-          by: ERenderBy.HOVER,
-        });
-      }
+    if (state === target) {
+      return;
     }
+
+    if (settings.animated) {
+      item.state = isHovered
+        ? Math.min(state + step, 1)
+        : Math.max(state - step, 0);
+    } else {
+      item.state = target;
+    }
+
+    this.render({
+      by: ERenderBy.HOVER,
+    });
   }
 
-  baseRender(props) {
+  baseRender(_props: { by: ERenderBy }) {
     this.ratio();
     this.clear();
     this.background();

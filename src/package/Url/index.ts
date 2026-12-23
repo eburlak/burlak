@@ -1,5 +1,5 @@
 export const getAll = (url = window.location.href) => {
-  const params = {};
+  const params: Record<string, string> = {};
 
   Array.from(new URLSearchParams(new URL(url).search)).forEach(
     ([key, value]) => {
@@ -10,12 +10,13 @@ export const getAll = (url = window.location.href) => {
   return params;
 };
 
-export const get = (key, url) => getAll(url)[key];
+export const get = (key: string, url?: string): string | undefined =>
+  getAll(url)[key];
 
 export const set = (props: {
   params: Record<string | number, string | number>;
-  url: string;
-  pushState: boolean;
+  url?: string;
+  pushState?: boolean;
 }) => {
   const { url = window.location.href, params = {}, pushState = false } = props;
   const nextUrl = new URL(url);
@@ -35,7 +36,7 @@ export const set = (props: {
   return nextUrl.href;
 };
 
-export const isValidURL = (url) => {
+export const isValidURL = (url: string) => {
   try {
     new URL(url);
 

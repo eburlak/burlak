@@ -1,10 +1,10 @@
 type TName = string;
-type TCallback = (data?) => void;
+type TCallback = (...args: any[]) => void;
 
 class Emitter {
   events: Record<TName, TCallback[]> = {};
 
-  publish = (name: TName, ...args) => {
+  publish = (name: TName, ...args: unknown[]) => {
     if (!this.events[name]) {
       return;
     }

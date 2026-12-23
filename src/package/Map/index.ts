@@ -1,4 +1,9 @@
-export const getDistance = (first, second) => {
+type TCoordinates = [latitude: number, longitude: number];
+
+export const getDistance = (
+  first?: TCoordinates | null,
+  second?: TCoordinates | null
+) => {
   if (!first || !second) {
     return 0;
   }

@@ -46,7 +46,7 @@ const request = <T = unknown, K = unknown>(
     ...additionalHeaders,
   };
 
-  const returnerData = (response, callback) => {
+  const returnerData = (response: any, callback: (data: any) => void) => {
     if (response?.json && responseParse) {
       response
         .json()
@@ -70,8 +70,8 @@ const request = <T = unknown, K = unknown>(
 
     if (data) {
       if (dataToQuery) {
-        Object.keys(data).forEach((key) =>
-          fetchUrl.searchParams.append(key, data[key])
+        Object.entries(data).forEach(([key, value]) =>
+          fetchUrl.searchParams.append(key, String(value))
         );
       } else {
         fetchOptions.body = JSON.stringify(data);

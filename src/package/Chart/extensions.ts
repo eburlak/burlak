@@ -1,22 +1,24 @@
+import { TPoint } from './common';
+
 declare global {
   interface CanvasRenderingContext2D {
     drawCurve(
-      points: Array<{ x: number; y: number }>,
+      points: TPoint[],
       config?: { closePath?: boolean }
     ): void;
-    drawLineCurve(points: Array<{ x: number; y: number }>): void;
+    drawLineCurve(points: TPoint[]): void;
   }
 }
 
 CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
-  if (w < 2 * r) r = w / 2;
-  if (h < 2 * r) r = h / 2;
+  const radius = Math.min(Number(r) || 0, w / 2, h / 2);
+
   this.beginPath();
-  this.moveTo(x + r, y);
-  this.arcTo(x + w, y, x + w, y + h, r);
-  this.arcTo(x + w, y + h, x, y + h, r);
-  this.arcTo(x, y + h, x, y, r);
-  this.arcTo(x, y, x + w, y, r);
+  this.moveTo(x + radius, y);
+  this.arcTo(x + w, y, x + w, y + h, radius);
+  this.arcTo(x + w, y + h, x, y + h, radius);
+  this.arcTo(x, y + h, x, y, radius);
+  this.arcTo(x, y, x + w, y, radius);
   this.closePath();
   return this;
 };
@@ -58,12 +60,12 @@ CanvasRenderingContext2D.prototype.drawCurve = function (points, config = {}) {
 };
 
 CanvasRenderingContext2D.prototype.drawLineCurve = function (points) {
-  function diff(a, b) {
+  function diff(a: TPoint, b: TPoint) {
     return (b.y - a.y) / (b.x - a.x);
   }
 
-  const f = 0.3;
-  const t = 0.9;
+  const f = 0.42;
+  const t = 1;
 
   points = structuredClone(points);
 

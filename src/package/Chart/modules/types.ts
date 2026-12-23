@@ -26,37 +26,24 @@ export type TProps = {
 };
 
 export type TTooltip = {
-  title?: {
-    value?: string;
-    width?: number;
-    height?: number;
-    x?: number;
-    y?: number;
-  };
+  title?: { value?: string };
   panels?: Array<{
-    width?: number;
-    height?: number;
-    x?: number;
-    y?: number;
-    colorPanel?: {
-      color?: string;
-      height?: number;
-      x?: number;
-      y?: number;
-    };
-    texts?: Array<{
-      value: string;
-      height?: number;
-      x?: number;
-      y?: number;
-    }>;
-    footer?: {
-      text?: string;
-      height?: number;
-      x?: number;
-      y?: number;
-    };
+    colorPanel?: { color?: string };
+    texts?: Array<{ value: string }>;
+    footer?: { text?: string };
   }>;
   x?: number;
   y?: number;
+};
+
+type TTooltipText = { value: string; x: number; y: number };
+
+export type TTooltipPanelLayout = {
+  width: number;
+  height: number;
+  x: number;
+  y: number;
+  colorPanel: { color: string; height: number; x: number; y: number } | null;
+  texts: TTooltipText[];
+  footer: TTooltipText | null;
 };

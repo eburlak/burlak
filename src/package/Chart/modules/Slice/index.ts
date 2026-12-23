@@ -5,6 +5,7 @@ import {
   generateRandomColor,
   getPointOnArc,
   intersectionPolygon,
+  TPoint,
 } from '../../common';
 import { ERenderBy, EType, TProps } from '../types';
 import settings from './settings';
@@ -22,9 +23,8 @@ type TPreparedData = Array<{
   color: string;
   total: number;
   state?: number;
-  startPi?: number;
-  endPi?: number;
-  polygon?: number[];
+  startPi: number;
+  endPi: number;
   hovered?: boolean;
 }>;
 
@@ -49,6 +49,8 @@ export default class Slices extends Chart {
       percent: (100 / total) * item.value,
       total,
       color: item.color || generateRandomColor(),
+      startPi: 0,
+      endPi: 0,
     }));
   }
 
@@ -62,6 +64,12 @@ export default class Slices extends Chart {
     sliceWidth,
     startPi,
     endPi,
+  }: TPoint & {
+    count?: number;
+    radius: number;
+    sliceWidth: number;
+    startPi: number;
+    endPi: number;
   }) => {
     const polygon = [];
     let part = (endPi - startPi) / count;
@@ -83,7 +91,7 @@ export default class Slices extends Chart {
   };
 
   tooltip = () => {
-    const hovered = this.data.find((item) => item.hovered);
+    const hovered = this.getData().find((item) => item.hovered);
 
     if (!hovered) {
       return;
@@ -187,7 +195,6 @@ export default class Slices extends Chart {
         polygon,
       });
 
-      item.polygon = polygon;
       item.hovered = isHovered;
 
       super.hover({
@@ -298,17 +305,10 @@ export default class Slices extends Chart {
     }
   }
 
-  render = (props: { by: ERenderBy }) => {
-    const time = 300;
-
-    if (this.renderTimeout) {
-      clearTimeout(this.renderTimeout);
-    }
-
-    this.renderTimeout = window.setTimeout(() => {
-      super.baseRender(props);
+  render(props: { by: ERenderBy }) {
+    this.scheduleRender(props, () => {
       this.slices();
       this.tooltip();
-    }, time / 60);
-  };
+    });
+  }
 }

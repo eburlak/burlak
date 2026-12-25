@@ -35,7 +35,24 @@ Named imports work too. `Date`, `Map` and `Text` would shadow the built-in globa
 import { Chart, Date as BurlakDate } from 'burlak';
 ```
 
-The package is for the browser only: it touches `CanvasRenderingContext2D` on import. With server
+To load one helper without the rest of the bundle, import it by its path:
+
+```js
+import { scramble } from 'burlak/Text/scramble';
+import { format } from 'burlak/Money/format';
+import { MILLESECONDS } from 'burlak/Date/constants';
+```
+
+A whole module works as well: `burlak/Text`, `burlak/Date`, `burlak/Chart`. `Emitter`, `Request`, `InView`
+and `AjaxNavigation` are default exports:
+
+```js
+import Emitter from 'burlak/Emitter';
+```
+
+These paths need a bundler that supports `exports` in `package.json`, for example webpack 5 or Vite.
+
+The package is for the browser only: the full bundle and `burlak/Chart` touch `CanvasRenderingContext2D` on import. With server
 rendering load it on the client, for example with `await import('burlak')` inside an effect.
 Type declarations are not included yet.
 
@@ -625,7 +642,7 @@ npm run dev
 | `npm run build_package` | the package: `package/` for npm, `dist/` as UMD |
 | `npm run build` | everything |
 
-`npm run dev` empties `docs/` on start, so run `npm run build_app` before a commit.
+`npm run dev` does not touch `docs/`, so run `npm run build_app` before a commit to update the demo.
 
 ### Structure
 
@@ -638,7 +655,8 @@ src/package/            the package
   Chart/modules/<Name>/       a chart and its defaults
   Chart/common.ts       colors, geometry, deepMerge
   Chart/extensions.ts   extra methods of CanvasRenderingContext2D
-  <Name>/index.ts       one utility per folder
+  <Name>/index.ts       re-exports the helpers of the module
+  <Name>/<helper>.ts    one helper per file, built as `burlak/<Name>/<helper>`
 src/app/                the demo
   index.ts              page layout
   hero/                 live wall of charts on the first screen
@@ -647,7 +665,7 @@ src/app/                the demo
   examples.ts           code examples shown in the demo
   theme.ts              light and dark themes, chart colors
 docs/                   built demo, do not edit
-package/                built package, do not edit
+package/                built package, not in git, do not edit
 assets/preview.png      picture for this file and link previews
 ```
 
@@ -664,16 +682,17 @@ it does not get into the bundle.
 
 ### Adding a utility
 
-1. Create `src/package/<Name>/index.ts` with named exports.
-2. Export it from `src/package/index.ts`.
-3. Describe it in this file.
+1. Create `src/package/<Name>/<helper>.ts` with a named export. The build picks the file up by itself.
+2. Re-export it from `src/package/<Name>/index.ts`.
+3. For a new module, export it from `src/package/index.ts`.
+4. Describe it in this file.
 
 ### Release
 
 1. `npm version <version> --no-git-tag-version`
 2. `npm run build` - the demo shows the version, so build after changing it.
 3. Commit and push: `docs/` is the live demo.
-4. `npm publish`
+4. `npm publish` - rebuilds `package/` before publishing.
 
 ## License
 

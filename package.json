@@ -1,6 +1,6 @@
 {
   "name": "burlak",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Canvas charts and browser helpers: dates, cookies, URLs, requests, events. Zero dependencies.",
   "scripts": {
     "dev": "webpack serve --mode=development",
@@ -8,7 +8,8 @@
     "build_package_commonjs2": "BUILD_TARGET='package' BUILD_TYPE='commonjs2' webpack --mode=production",
     "build_package_dist": "BUILD_TARGET='package' BUILD_TYPE='umd' webpack --mode=production",
     "build_package": "npm run build_package_commonjs2 && npm run build_package_dist",
-    "build": "npm run build_app && npm run build_package"
+    "build": "npm run build_app && npm run build_package",
+    "prepublishOnly": "npm run build_package"
   },
   "keywords": [
     "chart",
@@ -29,6 +30,12 @@
     "url": "git+https://github.com/eburlak/burlak.git"
   },
   "main": "package/bundle.js",
+  "exports": {
+    ".": "./package/bundle.js",
+    "./package.json": "./package.json",
+    "./package/*": "./package/*",
+    "./*": "./package/*.js"
+  },
   "files": [
     "package"
   ],

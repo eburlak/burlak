@@ -19,6 +19,8 @@ type TData = {
 };
 
 type TValue = {
+  name: string;
+  color: string;
   value: number;
   dataset: number;
   index: number;
@@ -49,15 +51,21 @@ export default class Radar extends Chart {
 
     return {
       labels,
-      datasets: data.datasets.map((dataset, datasetIndex) => ({
-        ...dataset,
-        color: dataset.color || generateRandomColor(),
-        values: labels.map((_, index) => ({
-          value: dataset.values?.[index] || 0,
-          dataset: datasetIndex,
-          index,
-        })),
-      })),
+      datasets: data.datasets.map((dataset, datasetIndex) => {
+        const color = dataset.color || generateRandomColor();
+
+        return {
+          ...dataset,
+          color,
+          values: labels.map((_, index) => ({
+            name: dataset.name,
+            color,
+            value: dataset.values?.[index] || 0,
+            dataset: datasetIndex,
+            index,
+          })),
+        };
+      }),
     };
   }
 
@@ -94,39 +102,16 @@ export default class Radar extends Chart {
     };
   }
 
-  tooltip = () => {
-    const data = this.getData();
-    const values = data.datasets.reduce<TValue[]>(
-      (acc, item) => [...acc, ...item.values],
-      []
-    );
-
-    const labels = data.labels;
-    const hovered = values.filter((item) => item.hovered);
-
-    if (hovered.length) {
-      super.tooltip({
-        title: {
-          value: labels[hovered[0].index],
-        },
-        panels: hovered.map((item) => {
-          return {
-            colorPanel: {
-              color: data.datasets[item.dataset].color,
-            },
-            texts: [
-              {
-                value: 'Value: ' + item.value,
-              },
-            ],
-            footer: {
-              text: data.datasets[item.dataset].name,
-            },
-          };
-        }),
-      });
-    }
-  };
+  getTooltip(hovered: TValue[]) {
+    return {
+      title: { value: this.getData().labels[hovered[0].index] },
+      panels: hovered.map(({ color, name, value }) => ({
+        colorPanel: { color },
+        texts: [{ value: 'Value: ' + value }],
+        footer: { text: name },
+      })),
+    };
+  }
 
   scheme() {
     const canvas = this.canvas;
@@ -296,11 +281,6 @@ export default class Radar extends Chart {
           y: cursor.y,
         });
 
-        super.hover({
-          item: value,
-          isHovered: value.hovered,
-        });
-
         if (settings.data.dots.enabled) {
           const { width, hover } = settings.data.dots.styles;
           const dotSize =
@@ -321,7 +301,12 @@ export default class Radar extends Chart {
       this.scheme();
       this.labels();
       this.datasets();
-      this.tooltip();
+      this.hover(
+        this.getData().datasets.reduce<TValue[]>(
+          (acc, { values }) => [...acc, ...values],
+          []
+        )
+      );
     });
   }
 }

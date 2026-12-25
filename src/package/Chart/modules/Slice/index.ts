@@ -17,6 +17,7 @@ type TData = Array<{
 }>;
 
 type TPreparedData = Array<{
+  index: number;
   value: number;
   label: string;
   percent: number;
@@ -37,14 +38,16 @@ export default class Slices extends Chart {
   }
 
   prepareData(data: TData = []): TPreparedData {
-    data = data.filter((item) => item.value > 0);
+    const items = data
+      .map((item, index) => ({ ...item, index }))
+      .filter((item) => item.value > 0);
 
-    const total = data.reduce(
+    const total = items.reduce(
       (acc, item) => acc + (parseFloat(String(item.value)) || 0),
       0,
     );
 
-    return data.map((item) => ({
+    return items.map((item) => ({
       ...item,
       percent: (100 / total) * item.value,
       total,
@@ -90,37 +93,21 @@ export default class Slices extends Chart {
     return polygon;
   };
 
-  tooltip = () => {
-    const hovered = this.getData().find((item) => item.hovered);
-
-    if (!hovered) {
-      return;
-    }
-
-    super.tooltip({
-      title: {
-        value: hovered.label,
-      },
+  getTooltip([{ label, color, value, percent, total }]: TPreparedData) {
+    return {
+      title: { value: label },
       panels: [
         {
-          colorPanel: {
-            color: hovered.color,
-          },
+          colorPanel: { color },
           texts: [
-            {
-              value: 'Value: ' + hovered.value,
-            },
-            {
-              value: 'Percent: ' + hovered.percent.toFixed(2) + '%',
-            },
+            { value: 'Value: ' + value },
+            { value: 'Percent: ' + percent.toFixed(2) + '%' },
           ],
-          footer: {
-            text: 'Total: ' + hovered.total,
-          },
+          footer: { text: 'Total: ' + total },
         },
       ],
-    });
-  };
+    };
+  }
 
   slices() {
     const canvas = this.canvas;
@@ -196,11 +183,6 @@ export default class Slices extends Chart {
       });
 
       item.hovered = isHovered;
-
-      super.hover({
-        item,
-        isHovered: item.hovered,
-      });
 
       const slices = [];
 
@@ -308,7 +290,7 @@ export default class Slices extends Chart {
   render(props: { by: ERenderBy }) {
     this.scheduleRender(props, () => {
       this.slices();
-      this.tooltip();
+      this.hover(this.getData());
     });
   }
 }

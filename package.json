@@ -1,6 +1,6 @@
 {
   "name": "burlak",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "description": "Canvas charts and browser helpers: dates, cookies, URLs, requests, events. Zero dependencies.",
   "scripts": {
     "dev": "webpack serve --mode=development",

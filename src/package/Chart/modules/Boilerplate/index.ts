@@ -14,6 +14,7 @@ type TData = Array<{
 }>;
 
 type TPreparedData = Array<{
+  index: number;
   value: number;
   label: string;
   color: string;
@@ -31,8 +32,9 @@ export default class Boilerplate extends Chart {
   }
 
   prepareData(data: TData = []): TPreparedData {
-    return data.map((item) => ({
+    return data.map((item, index) => ({
       ...item,
+      index,
       color: item.color || generateRandomColor(),
     }));
   }
@@ -72,8 +74,6 @@ export default class Boilerplate extends Chart {
         cursor.y >= y &&
         cursor.y < y + height;
 
-      this.hover({ item, isHovered: item.hovered });
-
       context.fillStyle = colorChangeTone(
         item.color,
         settings.data.hover.value * (item.state || 0)
@@ -82,28 +82,22 @@ export default class Boilerplate extends Chart {
     });
   }
 
-  tooltip() {
-    const hovered = this.getData().find((item) => item.hovered);
-
-    if (!hovered) {
-      return;
-    }
-
-    super.tooltip({
-      title: { value: hovered.label },
+  getTooltip([{ label, color, value }]: TPreparedData) {
+    return {
+      title: { value: label },
       panels: [
         {
-          colorPanel: { color: hovered.color },
-          texts: [{ value: 'Value: ' + hovered.value }],
+          colorPanel: { color },
+          texts: [{ value: 'Value: ' + value }],
         },
       ],
-    });
+    };
   }
 
   render(props: { by: ERenderBy }) {
     this.scheduleRender(props, () => {
       this.draw();
-      this.tooltip();
+      this.hover(this.getData());
     });
   }
 }

@@ -16,6 +16,7 @@ type TData = Array<{
 }>;
 
 type TPreparedData = Array<{
+  index: number;
   value: number;
   label: string;
   color: string;
@@ -59,8 +60,9 @@ export default class Funnel extends Chart {
   }
 
   prepareData(data: TData = []): TPreparedData {
-    return data.map((item) => ({
+    return data.map((item, index) => ({
       ...item,
+      index,
       color: getHex(item.color) || generateRandomColor(),
     }));
   }
@@ -149,8 +151,6 @@ export default class Funnel extends Chart {
         cursor.x <= right &&
         cursor.y > columnTop &&
         cursor.y <= columnBottom;
-
-      this.hover({ item, isHovered: item.hovered });
     });
   }
 
@@ -381,18 +381,11 @@ export default class Funnel extends Chart {
     context.restore();
   }
 
-  tooltip() {
+  getTooltip([{ index, label, value, color }]: TPreparedData) {
     const data = this.getData();
-    const index = data.findIndex((item) => item.hovered);
-
-    if (index < 0) {
-      return;
-    }
-
-    const { label, value, color } = data[index];
     const previous = data[index - 1];
 
-    super.tooltip({
+    return {
       title: { value: label },
       panels: [
         {
@@ -408,7 +401,7 @@ export default class Funnel extends Chart {
           ],
         },
       ],
-    });
+    };
   }
 
   funnel() {
@@ -428,7 +421,7 @@ export default class Funnel extends Chart {
   render(props: { by: ERenderBy }) {
     this.scheduleRender(props, () => {
       this.funnel();
-      this.tooltip();
+      this.hover(this.getData());
     });
   }
 }

@@ -18,11 +18,24 @@ export enum ERenderBy {
   MOUSEOUT = 'MOUSEOUT',
 }
 
+export type THoverItem = {
+  index: number;
+  value: number;
+  color: string;
+  state?: number;
+  hovered?: boolean;
+};
+
+export type TOnHover = (
+  hover: { index: number; label: string; items: THoverItem[] } | null
+) => void;
+
 export type TProps = {
   element: HTMLCanvasElement;
   data: any;
   settings: any;
   type?: EType;
+  onHover?: TOnHover;
 };
 
 export type TTooltip = {

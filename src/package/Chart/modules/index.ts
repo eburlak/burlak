@@ -1,11 +1,20 @@
 import { deepMerge, colorChangeTone } from '../common';
 import { lineHeightCoefficient } from './constants';
 import settings from './settings';
-import { ERenderBy, EType, TProps, TTooltip, TTooltipPanelLayout } from './types';
+import {
+  ERenderBy,
+  EType,
+  THoverItem,
+  TOnHover,
+  TProps,
+  TTooltip,
+  TTooltipPanelLayout,
+} from './types';
 
 const visibleShareToStart = 0.15;
 const loadingDuration = 900;
-const renderDelay = 5;
+const hoverDuration = 125;
+const cursorOutside = { x: -1, y: -1 };
 
 export default class Chart {
   settings: TProps['settings'];
@@ -18,9 +27,17 @@ export default class Chart {
   cursor: { x: number; y: number };
   state: { loading: number };
   data: TProps['data'];
+  onHover?: TOnHover;
+  hovered: THoverItem[] = [];
 
-  renderTimeout = 0;
+  renderFrame = 0;
+  renderAgain = false;
+  requestedAt: AnimationTimeline['currentTime'] = null;
+  hoverAnimatedAt = 0;
   loadingFrame = 0;
+  destroyed = false;
+  listenersController = new AbortController();
+  visibilityObserver?: IntersectionObserver;
 
   constructor(props: TProps) {
     this.settings = deepMerge(structuredClone(settings), props.settings || {});
@@ -35,7 +52,8 @@ export default class Chart {
         props.element.tagName.toLowerCase() === 'canvas',
     };
 
-    this.cursor = { x: 0, y: 0 };
+    this.cursor = cursorOutside;
+    this.onHover = props.onHover;
 
     this.state = {
       loading: this.settings.animated ? 0 : 1,
@@ -96,21 +114,39 @@ export default class Chart {
   }
 
   scheduleRender(props: { by: ERenderBy }, paint: () => void) {
-    clearTimeout(this.renderTimeout);
+    const frameTime = document.timeline.currentTime;
 
-    this.renderTimeout = window.setTimeout(() => {
+    if (this.destroyed) {
+      return;
+    }
+
+    if (this.renderFrame) {
+      this.renderAgain = this.renderAgain || frameTime !== this.requestedAt;
+      return;
+    }
+
+    this.requestedAt = frameTime;
+    this.renderFrame = requestAnimationFrame(() => {
+      const isRequestedAgain = this.renderAgain;
+
+      this.renderFrame = 0;
+      this.renderAgain = false;
       this.baseRender(props);
 
       if (this.getDrawable()) {
         paint();
       }
-    }, renderDelay);
+
+      if (isRequestedAgain) {
+        this.render(props);
+      }
+    });
   }
 
   loading() {
     cancelAnimationFrame(this.loadingFrame);
 
-    if (this.state.loading >= 1) {
+    if (this.destroyed || this.state.loading >= 1) {
       return;
     }
 
@@ -138,38 +174,66 @@ export default class Chart {
 
   listeners() {
     const canvas = this.canvas;
+    const { signal } = this.listenersController;
 
-    window.addEventListener('resize', () => {
-      this.render({
-        by: ERenderBy.RESIZE,
-      });
-    });
+    window.addEventListener(
+      'resize',
+      () => {
+        this.render({
+          by: ERenderBy.RESIZE,
+        });
+      },
+      { signal }
+    );
 
-    canvas.element.addEventListener('mousemove', (event) => {
-      const position = canvas.element.getBoundingClientRect();
-      const x = event.clientX - position.left;
-      const y = event.clientY - position.top;
+    canvas.element.addEventListener(
+      'mousemove',
+      (event) => {
+        const position = canvas.element.getBoundingClientRect();
+        const x = event.clientX - position.left;
+        const y = event.clientY - position.top;
 
-      this.cursor = {
-        x,
-        y,
-      };
+        this.cursor = {
+          x,
+          y,
+        };
 
-      this.render({
-        by: ERenderBy.MOUSEMOVE,
-      });
-    });
+        this.render({
+          by: ERenderBy.MOUSEMOVE,
+        });
+      },
+      { signal }
+    );
 
-    canvas.element.addEventListener('mouseout', () => {
-      this.cursor = {
-        x: 0,
-        y: 0,
-      };
+    canvas.element.addEventListener(
+      'mouseout',
+      () => {
+        this.cursor = cursorOutside;
 
-      this.render({
-        by: ERenderBy.MOUSEOUT,
-      });
-    });
+        this.render({
+          by: ERenderBy.MOUSEOUT,
+        });
+      },
+      { signal }
+    );
+  }
+
+  destroy() {
+    if (this.destroyed) {
+      return;
+    }
+
+    this.destroyed = true;
+    cancelAnimationFrame(this.renderFrame);
+    cancelAnimationFrame(this.loadingFrame);
+    this.listenersController.abort();
+    this.visibilityObserver?.disconnect();
+    this.clear();
+
+    if (this.hovered.length) {
+      this.hovered = [];
+      this.onHover?.(null);
+    }
   }
 
   getReplayed() {
@@ -187,7 +251,7 @@ export default class Chart {
   }
 
   watchVisibility() {
-    new IntersectionObserver(
+    this.visibilityObserver = new IntersectionObserver(
       (entries) => {
         const { isIntersecting, intersectionRatio } =
           entries[entries.length - 1];
@@ -205,7 +269,8 @@ export default class Chart {
         }
       },
       { threshold: [0, visibleShareToStart] }
-    ).observe(this.canvas.element);
+    );
+    this.visibilityObserver.observe(this.canvas.element);
   }
 
   init() {
@@ -505,34 +570,68 @@ export default class Chart {
     canvas.context.fillRect(0, 0, canvas.element.width, canvas.element.height);
   }
 
-  hover({
-    item,
-    isHovered,
-  }: {
-    item: { state?: number };
-    isHovered: boolean;
-  }) {
+  getTooltip(_hovered: THoverItem[]): TTooltip {
+    return {};
+  }
+
+  hover(items: THoverItem[]) {
+    const hovered = items.filter((item) => item.hovered);
+
+    this.animateHover(items);
+
+    const tooltip = hovered.length ? this.getTooltip(hovered) : null;
+
+    if (tooltip) {
+      this.tooltip(tooltip);
+    }
+
+    const isChanged =
+      hovered.length !== this.hovered.length ||
+      hovered.some((item, index) => item !== this.hovered[index]);
+
+    if (!isChanged) {
+      return;
+    }
+
+    this.hovered = hovered;
+    this.onHover?.(
+      tooltip && {
+        index: hovered[hovered.length - 1].index,
+        label: tooltip.title?.value || '',
+        items: hovered.map((item) => ({ ...item })),
+      }
+    );
+  }
+
+  animateHover(items: THoverItem[]) {
     const settings = this.getSettings();
-    const step = 1 / 20;
 
     if (!settings?.data?.hover?.enabled) {
       return;
     }
 
-    const state = item.state || 0;
-    const target = isHovered ? 1 : 0;
+    const moving = items.filter(
+      (item) => (item.state || 0) !== (item.hovered ? 1 : 0)
+    );
 
-    if (state === target) {
+    if (!moving.length) {
+      this.hoverAnimatedAt = 0;
       return;
     }
 
-    if (settings.animated) {
-      item.state = isHovered
+    const now = performance.now();
+    const elapsed = now - (this.hoverAnimatedAt || now);
+    const step = settings.animated ? elapsed / hoverDuration : 1;
+
+    this.hoverAnimatedAt = now;
+
+    moving.forEach((item) => {
+      const state = item.state || 0;
+
+      item.state = item.hovered
         ? Math.min(state + step, 1)
         : Math.max(state - step, 0);
-    } else {
-      item.state = target;
-    }
+    });
 
     this.render({
       by: ERenderBy.HOVER,

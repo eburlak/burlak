@@ -12,7 +12,7 @@ about 14 kB gzipped for everything.
 [![burlak demo](https://raw.githubusercontent.com/eburlak/burlak/master/assets/preview.png)](https://eburlak.github.io/burlak/)
 
 - [Install](#install)
-- [Charts](#charts): [Combo](#chartcombo), [Donut and Pie](#chartdonut-and-chartpie), [Radar](#chartradar), [Funnel](#chartfunnel), [shared settings](#shared-settings), [methods](#methods), [recipes](#recipes), [React](#react)
+- [Charts](#charts): [Combo](#chartcombo), [Donut and Pie](#chartdonut-and-chartpie), [Radar](#chartradar), [Funnel](#chartfunnel), [shared settings](#shared-settings), [methods](#methods), [hover](#hover), [recipes](#recipes), [React](#react)
 - [Utilities](#utilities): [Date](#date), [Money](#money), [Random](#random), [Text](#text), [Map](#map), [DOM](#dom), [Cookie](#cookie), [Url](#url), [Detection](#detection), [Emitter](#emitter), [Request](#request), [InView](#inview), [AjaxNavigation](#ajaxnavigation)
 - [Known limitations](#known-limitations)
 - [Development](#development): [structure](#structure), [adding a chart](#adding-a-chart), [adding a utility](#adding-a-utility), [release](#release)
@@ -80,6 +80,7 @@ const chart = new Chart.Donut({
 | `element` | the `<canvas>`; its size comes from CSS, the pixel ratio and window resize are handled |
 | `data` | depends on the chart, see below |
 | `settings` | any subset, merged deeply with the defaults |
+| `onHover` | called when the hovered items change, see [Hover](#hover) |
 
 Colors in `data` are hex strings (`#rrggbb`); a missing color is random.
 
@@ -248,12 +249,29 @@ new Chart.Funnel({
 | --- | --- |
 | `setData(data)` / `getData()` | replace the data and redraw; read the prepared data |
 | `setSettings(settings)` / `getSettings()` | merge into the current settings and redraw; read them |
+| `destroy()` | remove the listeners, timers and observers and clear the canvas |
 
 Switching a theme is one call:
 
 ```js
 chart.setSettings({ view: { styles: { background: '#ffffff' } } });
 ```
+
+### Hover
+
+```js
+new Chart.Combo({
+  element,
+  data,
+  onHover: (hover) => {
+    caption.textContent = hover ? `${hover.label}: ${hover.items[0].value}` : '';
+  },
+});
+```
+
+`hover` is `{ index, label, items }`, or `null` when nothing is hovered any more. `items` are the hovered
+values with everything the chart knows about them: `value`, `color`, `index`, `name` in Combo and Radar,
+`percent` in Donut and Pie, your own extra fields in Donut, Pie and Funnel. It works with the tooltip turned off as well.
 
 ### Recipes
 
@@ -623,8 +641,8 @@ method it uses, so static hosting will not work.
 
 ## Known limitations
 
-- Charts, `InView` and `AjaxNavigation` have no `destroy`: their window listeners stay until the page is closed.
-  A chart whose canvas is hidden or removed from the page skips drawing.
+- `InView` and `AjaxNavigation` have no `destroy`: their window listeners stay until the page is closed.
+- A chart whose canvas is hidden or removed from the page skips drawing, call `destroy` when it is no longer needed.
 - A Donut needs room for its ring: with the default settings a canvas lower than about 150px stays empty, reduce `data.styles.width`.
 - Chart texts are always set in Arial, tooltip captions are in English.
 
@@ -676,8 +694,9 @@ it does not get into the bundle.
 
 1. Copy the folder, rename the class and add the name to `EType` in `modules/types.ts`.
 2. Describe the defaults in `settings.ts` and the input in `prepareData`.
-3. Draw in `draw`: multiply sizes by `state.loading` for the entrance animation, call `hover` for each
-   item and use its `state` from 0 to 1 for the hover animation.
+3. Draw in `draw`: multiply sizes by `state.loading` for the entrance animation, set `hovered` of each
+   item and use its `state` from 0 to 1 for the hover animation. Call `hover(items)` last: it moves the
+   states, draws the tooltip from `getTooltip` and calls `onHover`.
 4. Export the class from `src/package/Chart/index.ts` and add a demo to `src/app/sections/charts.ts`.
 
 ### Adding a utility

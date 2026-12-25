@@ -556,6 +556,8 @@ export default class Combo extends Chart {
       const viewRect = this.getRect('view');
       const drawStart = barRect.left;
       const partWidth = barRect.width / dataset.values.length;
+      const scale = this.getValues();
+      const y0 = this.getInterpolation(0, scale);
 
       dataset.values.forEach((value, index) => {
         value.first = !index;
@@ -580,9 +582,11 @@ export default class Combo extends Chart {
 
         const y = this.getInterpolation(
           value.value * this.getEntrance(index, dataset.values.length),
-          this.getValues()
+          scale
         );
-        const y0 = this.getInterpolation(0, this.getValues());
+
+        value.x = x + barWidth / 2;
+        value.y = this.getInterpolation(value.value, scale);
 
         value.area = {
           xStart: value.first ? viewRect.left : drawStart + partWidth * index,
@@ -715,51 +719,20 @@ export default class Combo extends Chart {
       cursor.x < item.area.xEnd &&
       cursor.y >= item.area.yStart &&
       cursor.y < item.area.yEnd;
-
-    super.hover({
-      item,
-      isHovered: item.hovered,
-    });
-
-    return item.hovered;
   }
 
-  tooltip() {
-    const settings = this.getSettings();
-    const data = this.getData();
+  getTooltip(hovered: TValue[]) {
+    const { digits } = this.getSettings().data;
+    const { index } = hovered[hovered.length - 1];
 
-    const hovered = data.datasets.reduce<TValue[]>((acc, dataset) => {
-      const items = dataset.values.filter((value) => value.hovered);
-
-      return [...acc, ...items];
-    }, []);
-
-    if (!hovered.length) {
-      return;
-    }
-
-    const index = hovered[hovered.length - 1].index;
-
-    const label = data.labels[index];
-
-    super.tooltip({
-      title: {
-        value: label?.value || '',
-      },
-      panels: hovered.map((panel) => ({
-        colorPanel: {
-          color: panel.color,
-        },
-        texts: [
-          {
-            value: 'Value: ' + panel.value.toFixed(settings.data.digits),
-          },
-        ],
-        footer: {
-          text: panel.name,
-        },
+    return {
+      title: { value: this.getData().labels[index]?.value || '' },
+      panels: hovered.map(({ color, name, value }) => ({
+        colorPanel: { color },
+        texts: [{ value: 'Value: ' + value.toFixed(digits) }],
+        footer: { text: name },
       })),
-    });
+    };
   }
 
   render(props: { by: ERenderBy }) {
@@ -769,7 +742,12 @@ export default class Combo extends Chart {
       this.labels();
       this.datasets();
       this.values();
-      this.tooltip();
+      this.hover(
+        this.getData().datasets.reduce<TValue[]>(
+          (acc, { values }) => [...acc, ...values],
+          []
+        )
+      );
     });
   }
 }
